@@ -4,10 +4,10 @@
   <version>3.1004.0</version>
   <version-tag></version-tag>
 
-  <platformVersion>3.1091.0</platformVersion>
+  <platformVersion>3.1107.0</platformVersion>
   <dependencies>
     <dependency id="VirtoCommerce.Customer" version="3.1011.1" />
-    <dependency id="VirtoCommerce.Notifications" version="3.1018.2" />
+    <dependency id="VirtoCommerce.Notifications" version="3.1024.0" />
     <dependency id="VirtoCommerce.Store" version="3.1013.0" />
   </dependencies>
 

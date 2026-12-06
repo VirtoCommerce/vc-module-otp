@@ -2,6 +2,7 @@ using VirtoCommerce.NotificationsModule.Core.Model;
 
 namespace VirtoCommerce.Otp.Core.Notifications;
 
+[SensitiveNotification]
 public class OtpSignInEmailNotification : EmailNotification
 {
     public OtpSignInEmailNotification()

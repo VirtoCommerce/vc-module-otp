@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using OpenIddict.Abstractions;
@@ -82,8 +83,10 @@ public class OtpGrantTypeHandlerTests : OtpTestsBase
     [InlineData(StoreId, PermanentlyLockedUserEmail, ValidCode, false, "invalid_code", SignInFailureReason.LockedOut)]
     [InlineData(StoreId, UntrustedStoreUserEmail, ValidCode, true, "user_cannot_login_in_store", SignInFailureReason.Forbidden)]
     [InlineData(StoreId, UntrustedStoreUserEmail, ValidCode, false, "user_cannot_login_in_store", SignInFailureReason.Forbidden)]
-    [InlineData(StoreId, UnconfirmedEmailUserEmail, ValidCode, true, "sign_in_not_allowed", SignInFailureReason.NotAllowed)]
-    [InlineData(StoreId, UnconfirmedEmailUserEmail, ValidCode, false, "sign_in_not_allowed", SignInFailureReason.NotAllowed)]
+    [InlineData(StoreId, AdministratorUserEmail, ValidCode, false, "user_cannot_login_in_store", SignInFailureReason.Forbidden)]
+    [InlineData(StoreId, EmployeeUserEmail, ValidCode, false, "user_cannot_login_in_store", SignInFailureReason.Forbidden)]
+    [InlineData(StoreId, SignInNotAllowedUserEmail, ValidCode, true, "sign_in_not_allowed", SignInFailureReason.NotAllowed)]
+    [InlineData(StoreId, SignInNotAllowedUserEmail, ValidCode, false, "sign_in_not_allowed", SignInFailureReason.NotAllowed)]
     public async Task HandleAsync_Should_ReturnExpectedError(string storeId, string email, string code, bool detailedErrors, string expectedErrorCode, string expectedFailureReason)
     {
         // Arrange
@@ -251,6 +254,40 @@ public class OtpGrantTypeHandlerTests : OtpTestsBase
         UserManager.Verify(x => x.UpdateAsync(ActiveUser), Times.Once);
         _eventPublisher.Verify(x => x.Publish(It.IsAny<BeforeUserLoginEvent>()), Times.Once);
         _eventPublisher.Verify(x => x.Publish(It.IsAny<UserLoginEvent>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Should_SignIn_When_EmailWasUnconfirmed()
+    {
+        // Arrange
+        var requestContext = CreateRequestContext(UnconfirmedEmailUserEmail, ValidCode);
+
+        // Act
+        var actionResult = await _handler.HandleAsync(requestContext);
+
+        // Assert
+        Assert.IsType<SignInResult>(actionResult);
+        Assert.True(UnconfirmedEmailUser.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Should_ReturnInvalidCode_When_UnconfirmedAccountIsNotUpdated()
+    {
+        // Arrange
+        UserManager
+            .Setup(x => x.UpdateSecurityStampAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync(IdentityResult.Failed(new IdentityError { Code = "ConcurrencyFailure" }));
+
+        var requestContext = CreateRequestContext(UnconfirmedEmailUserEmail, ValidCode);
+
+        // Act
+        var actionResult = await _handler.HandleAsync(requestContext);
+
+        // Assert
+        var badRequest = Assert.IsType<BadRequestObjectResult>(actionResult);
+        Assert.Equal("invalid_code", ((TokenResponse)badRequest.Value).Code);
+        Assert.Equal(ModuleConstants.Security.FailureReason.AccountNotUpdated, requestContext.FailureReason);
+        Assert.False(requestContext.SignInResult.Succeeded);
     }
 
     [Fact]

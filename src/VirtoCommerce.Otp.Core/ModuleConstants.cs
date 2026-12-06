@@ -29,6 +29,7 @@ public static class ModuleConstants
             public const string LockoutDisabled = "LockoutDisabled";
             public const string InvalidCode = "InvalidCode";
             public const string CodeStampNotUpdated = "CodeStampNotUpdated";
+            public const string AccountNotUpdated = "AccountNotUpdated";
         }
     }
 

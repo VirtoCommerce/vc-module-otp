@@ -13,4 +13,5 @@ public enum OtpOutcome
     InvalidCode,
     StoreAccessDenied,
     CodeStampNotUpdated,
+    AccountNotUpdated,
 }

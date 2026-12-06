@@ -50,6 +50,8 @@ public abstract class OtpTestsBase
     public const string LockoutDisabledUserEmail = "lockout-disabled@acme.com";
     public const string UntrustedStoreUserEmail = "untrusted-store@acme.com";
     public const string UnconfirmedEmailUserEmail = "unconfirmed-email@acme.com";
+    public const string UnconfirmedEmailWithPasswordUserEmail = "unconfirmed-email-with-password@acme.com";
+    public const string SignInNotAllowedUserEmail = "sign-in-not-allowed@acme.com";
     public const string TrustedStoreUserEmail = "trusted-store@acme.com";
     public const string NoStoreUserEmail = "no-store@acme.com";
     public const string AdministratorUserEmail = "administrator@acme.com";
@@ -64,6 +66,8 @@ public abstract class OtpTestsBase
     public const string LockoutDisabledUserId = "lockout-disabled-user";
     public const string UntrustedStoreUserId = "untrusted-store-user";
     public const string UnconfirmedEmailUserId = "unconfirmed-email-user";
+    public const string UnconfirmedEmailWithPasswordUserId = "unconfirmed-email-with-password-user";
+    public const string SignInNotAllowedUserId = "sign-in-not-allowed-user";
     public const string TrustedStoreUserId = "trusted-store-user";
     public const string NoStoreUserId = "no-store-user";
     public const string AdministratorUserId = "administrator-user";
@@ -76,6 +80,7 @@ public abstract class OtpTestsBase
     public const string ValidCode = "code-" + ValidCodeStamp;
     public const string InvalidCode = "000000";
     public const int LockoutSeconds = 600;
+    public const string PasswordHash = "password-hash";
 
     private static readonly Expression<Func<UserManager<ApplicationUser>, Task<IdentityResult>>> _setCodeStamp = x =>
         x.SetAuthenticationTokenAsync(It.IsAny<ApplicationUser>(), ModuleConstants.Security.CodeStampLoginProvider, ModuleConstants.Security.CodeStampName, It.IsAny<string>());
@@ -109,6 +114,8 @@ public abstract class OtpTestsBase
     public ApplicationUser UntrustedStoreUser { get; }
 
     public ApplicationUser UnconfirmedEmailUser { get; }
+
+    public ApplicationUser UnconfirmedEmailWithPasswordUser { get; }
 
     public ApplicationUser TrustedStoreUser { get; }
 
@@ -183,6 +190,8 @@ public abstract class OtpTestsBase
         LockoutDisabledUser = CreateUser(LockoutDisabledUserId, LockoutDisabledUserEmail, StoreId, lockoutEnabled: false);
         UntrustedStoreUser = CreateUser(UntrustedStoreUserId, UntrustedStoreUserEmail, UntrustedStoreId);
         UnconfirmedEmailUser = CreateUser(UnconfirmedEmailUserId, UnconfirmedEmailUserEmail, StoreId, emailConfirmed: false);
+        UnconfirmedEmailWithPasswordUser = CreateUser(UnconfirmedEmailWithPasswordUserId, UnconfirmedEmailWithPasswordUserEmail, StoreId, emailConfirmed: false);
+        UnconfirmedEmailWithPasswordUser.PasswordHash = PasswordHash;
         TrustedStoreUser = CreateUser(TrustedStoreUserId, TrustedStoreUserEmail, TrustedStoreId);
         NoStoreUser = CreateUser(NoStoreUserId, NoStoreUserEmail, storeId: null);
         AdministratorUser = CreateUser(AdministratorUserId, AdministratorUserEmail, UntrustedStoreId, isAdministrator: true);
@@ -197,6 +206,8 @@ public abstract class OtpTestsBase
             LockoutDisabledUser,
             UntrustedStoreUser,
             UnconfirmedEmailUser,
+            UnconfirmedEmailWithPasswordUser,
+            CreateUser(SignInNotAllowedUserId, SignInNotAllowedUserEmail, StoreId),
             TrustedStoreUser,
             NoStoreUser,
             AdministratorUser,
@@ -253,6 +264,31 @@ public abstract class OtpTestsBase
                 return IdentityResult.Success;
             });
 
+        UserManager
+            .Setup(x => x.IsEmailConfirmedAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync((ApplicationUser user) => user.EmailConfirmed);
+
+        UserManager
+            .Setup(x => x.HasPasswordAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync((ApplicationUser user) => user.PasswordHash != null);
+
+        UserManager
+            .Setup(x => x.RemovePasswordAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync((ApplicationUser user) =>
+            {
+                user.PasswordHash = null;
+                user.SecurityStamp = Guid.NewGuid().ToString("N");
+                return IdentityResult.Success;
+            });
+
+        UserManager
+            .Setup(x => x.UpdateSecurityStampAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync((ApplicationUser user) =>
+            {
+                user.SecurityStamp = Guid.NewGuid().ToString("N");
+                return IdentityResult.Success;
+            });
+
         SignInManager = new Mock<SignInManager<ApplicationUser>>(
             UserManager.Object,
             new Mock<IHttpContextAccessor>().Object,
@@ -266,7 +302,7 @@ public abstract class OtpTestsBase
 
         SignInManager
             .Setup(x => x.CanSignInAsync(It.IsAny<ApplicationUser>()))
-            .ReturnsAsync((ApplicationUser user) => user.EmailConfirmed);
+            .ReturnsAsync((ApplicationUser user) => user.EmailConfirmed && user.Id != SignInNotAllowedUserId);
 
         SignInManager
             .Setup(x => x.CreateUserPrincipalAsync(It.IsAny<ApplicationUser>()))

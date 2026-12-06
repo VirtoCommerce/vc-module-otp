@@ -90,6 +90,7 @@ public class OtpGrantTypeHandler(
             OtpOutcome.AccountLocked => SignInFailureReason.LockedOut,
             OtpOutcome.StoreAccessDenied => SignInFailureReason.Forbidden,
             OtpOutcome.CodeStampNotUpdated => ModuleConstants.Security.FailureReason.CodeStampNotUpdated,
+            OtpOutcome.AccountNotUpdated => ModuleConstants.Security.FailureReason.AccountNotUpdated,
             _ => SignInFailureReason.Unknown,
         };
 
