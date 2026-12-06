@@ -50,6 +50,11 @@ public class OtpGrantTypeHandler(
             return GrantValidationResult.Fail(BuildErrorResponse(context, verifyResult), verifyResult.User);
         }
 
+        if (verifyResult.EmailConfirmed)
+        {
+            context.AdditionalParameters[ModuleConstants.Security.EmailConfirmedParameter] = true;
+        }
+
         return GrantValidationResult.Succeed(verifyResult.User);
     }
 

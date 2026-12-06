@@ -14,6 +14,7 @@ public static class ModuleConstants
         public const string CodeStampLoginProvider = "VirtoCommerce.Otp";
         public const string CodeStampName = "CodeStamp";
         public const string CodeLockResourcePrefix = "VirtoCommerce.Otp:Code";
+        public const string EmailConfirmedParameter = "VirtoCommerce.Otp:EmailConfirmed";
 
         public static class Parameters
         {

@@ -31,6 +31,7 @@ public class Module : IModule, IHasConfiguration
         serviceCollection.AddTransient<IOtpService, OtpService>();
         serviceCollection.AddScoped<ISignInMethodProvider, OtpSignInMethodProvider>();
         serviceCollection.AddGrantTypeHandler<OtpGrantTypeHandler>(ModuleConstants.Security.GrantType);
+        serviceCollection.AddTransient<ITokenRequestHandler, OtpSessionTerminationHandler>();
     }
 
     public void PostInitialize(IApplicationBuilder appBuilder)

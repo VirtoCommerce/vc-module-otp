@@ -27,23 +27,9 @@ public class OtpService(
     IMemberService memberService,
     INotificationSearchService notificationSearchService,
     INotificationSender notificationSender,
-    IDistributedLock distributedLock,
-    IUserSessionsService userSessionsService)
+    IDistributedLock distributedLock)
     : IOtpService
 {
-    [Obsolete("Use the constructor with IUserSessionsService, otherwise sessions aren't terminated when an unconfirmed email is confirmed.", DiagnosticId = "VC0016", UrlFormat = "https://docs.virtocommerce.org/products/products-virto3-versions")]
-    public OtpService(
-        UserManager<ApplicationUser> userManager,
-        IStoreService storeService,
-        IStoreAuthenticationService storeAuthenticationService,
-        IMemberService memberService,
-        INotificationSearchService notificationSearchService,
-        INotificationSender notificationSender,
-        IDistributedLock distributedLock)
-        : this(userManager, storeService, storeAuthenticationService, memberService, notificationSearchService, notificationSender, distributedLock, userSessionsService: null)
-    {
-    }
-
     public virtual async Task<OtpResult> RequestCodeAsync(string storeId, string email)
     {
         ArgumentException.ThrowIfNullOrEmpty(storeId);
@@ -118,6 +104,8 @@ public class OtpService(
             return OtpResult.Fail(OtpOutcome.CodeStampNotUpdated, store, currentUser);
         }
 
+        var wasEmailConfirmed = currentUser.EmailConfirmed;
+
         if (!await ConfirmEmailAsync(currentUser))
         {
             return OtpResult.Fail(OtpOutcome.AccountNotUpdated, store, currentUser);
@@ -125,7 +113,10 @@ public class OtpService(
 
         await userManager.ResetAccessFailedCountAsync(currentUser);
 
-        return OtpResult.Succeed(store, currentUser);
+        var result = OtpResult.Succeed(store, currentUser);
+        result.EmailConfirmed = !wasEmailConfirmed && currentUser.EmailConfirmed;
+
+        return result;
     }
 
     protected virtual Task<ApplicationUser> ReloadUserAsync(ApplicationUser user)
@@ -190,27 +181,20 @@ public class OtpService(
 
         user.EmailConfirmed = true;
 
-        IdentityResult result;
-
         try
         {
             // Both calls update the security stamp and save the user, including the confirmed email.
-            result = await userManager.HasPasswordAsync(user)
+            // The earlier sessions are terminated on sign-in by OtpSessionTerminationHandler.
+            var result = await userManager.HasPasswordAsync(user)
                 ? await userManager.RemovePasswordAsync(user)
                 : await userManager.UpdateSecurityStampAsync(user);
+
+            return result.Succeeded;
         }
         catch (DuplicateEmailException)
         {
             return false;
         }
-
-        if (result.Succeeded && userSessionsService != null)
-        {
-            // A new security stamp doesn't revoke issued refresh tokens, so the earlier sessions are terminated explicitly.
-            await userSessionsService.TerminateAllUserSessions(user.Id);
-        }
-
-        return result.Succeeded;
     }
 
     protected virtual async Task<bool> CanSignInToStoreAsync(ApplicationUser user, Store store)

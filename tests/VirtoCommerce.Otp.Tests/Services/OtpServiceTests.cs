@@ -458,7 +458,7 @@ public class OtpServiceTests : OtpTestsBase
         Assert.Null(result.User.PasswordHash);
         Assert.NotEqual(securityStamp, result.User.SecurityStamp);
         UserManager.Verify(x => x.RemovePasswordAsync(UnconfirmedEmailWithPasswordUser), Times.Once);
-        UserSessionsService.Verify(x => x.TerminateAllUserSessions(UnconfirmedEmailWithPasswordUserId), Times.Once);
+        Assert.True(result.EmailConfirmed);
     }
 
     [Fact]
@@ -470,6 +470,7 @@ public class OtpServiceTests : OtpTestsBase
         // Assert
         Assert.Equal(OtpOutcome.Success, result.Outcome);
         Assert.True(result.User.EmailConfirmed);
+        Assert.True(result.EmailConfirmed);
         UserManager.Verify(x => x.UpdateSecurityStampAsync(UnconfirmedEmailUser), Times.Once);
         UserManager.Verify(x => x.RemovePasswordAsync(It.IsAny<ApplicationUser>()), Times.Never);
     }
@@ -486,7 +487,7 @@ public class OtpServiceTests : OtpTestsBase
         Assert.Equal(expectedEmailConfirmed, result.User.EmailConfirmed);
         UserManager.Verify(x => x.RemovePasswordAsync(It.IsAny<ApplicationUser>()), Times.Never);
         UserManager.Verify(x => x.UpdateSecurityStampAsync(It.IsAny<ApplicationUser>()), Times.Never);
-        UserSessionsService.Verify(x => x.TerminateAllUserSessions(It.IsAny<string>()), Times.Never);
+        Assert.False(result.EmailConfirmed);
     }
 
     [Fact]
@@ -503,7 +504,7 @@ public class OtpServiceTests : OtpTestsBase
         // Assert
         Assert.Equal(OtpOutcome.AccountNotUpdated, result.Outcome);
         UserManager.Verify(x => x.ResetAccessFailedCountAsync(It.IsAny<ApplicationUser>()), Times.Never);
-        UserSessionsService.Verify(x => x.TerminateAllUserSessions(It.IsAny<string>()), Times.Never);
+        Assert.False(result.EmailConfirmed);
     }
 
     [Fact]
@@ -519,7 +520,7 @@ public class OtpServiceTests : OtpTestsBase
 
         // Assert
         Assert.Equal(OtpOutcome.AccountNotUpdated, result.Outcome);
-        UserSessionsService.Verify(x => x.TerminateAllUserSessions(It.IsAny<string>()), Times.Never);
+        Assert.False(result.EmailConfirmed);
     }
 
     [Fact]
@@ -545,8 +546,7 @@ public class OtpServiceTests : OtpTestsBase
             tests.MemberService,
             tests.NotificationSearchService,
             tests.NotificationSender.Object,
-            tests.DistributedLock,
-            tests.UserSessionsService.Object)
+            tests.DistributedLock)
     {
         public string Email { get; private set; }
 

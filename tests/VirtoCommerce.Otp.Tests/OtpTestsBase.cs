@@ -340,8 +340,7 @@ public abstract class OtpTestsBase
             memberService.Object,
             notificationSearchService.Object,
             NotificationSender.Object,
-            DistributedLock,
-            UserSessionsService.Object);
+            DistributedLock);
     }
 
     protected static string GetCode(string codeStamp)

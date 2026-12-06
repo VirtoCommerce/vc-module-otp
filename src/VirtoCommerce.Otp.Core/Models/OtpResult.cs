@@ -11,6 +11,11 @@ public class OtpResult
 
     public ApplicationUser User { get; set; }
 
+    /// <summary>
+    /// True when the accepted code confirmed the user's email, which until then was unconfirmed.
+    /// </summary>
+    public bool EmailConfirmed { get; set; }
+
     public static OtpResult Succeed(Store store, ApplicationUser user)
     {
         return new OtpResult

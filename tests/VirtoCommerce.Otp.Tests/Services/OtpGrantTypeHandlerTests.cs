@@ -268,6 +268,42 @@ public class OtpGrantTypeHandlerTests : OtpTestsBase
         // Assert
         Assert.IsType<SignInResult>(actionResult);
         Assert.True(UnconfirmedEmailUser.EmailConfirmed);
+        UserSessionsService.Verify(x => x.TerminateAllUserSessions(UnconfirmedEmailUserId), Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Should_NotTerminateSessions_When_EmailWasAlreadyConfirmed()
+    {
+        // Arrange
+        var requestContext = CreateRequestContext(ActiveUserEmail, ValidCode);
+
+        // Act
+        var actionResult = await _handler.HandleAsync(requestContext);
+
+        // Assert
+        Assert.IsType<SignInResult>(actionResult);
+        UserSessionsService.Verify(x => x.TerminateAllUserSessions(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Should_NotTerminateSessions_When_SignInIsRejectedAfterCodeCheck()
+    {
+        // Arrange
+        var validator = new Mock<ITokenRequestValidator>();
+
+        validator
+            .Setup(x => x.ValidateAsync(It.IsAny<TokenRequestContext>()))
+            .ReturnsAsync([new TokenResponse { Code = "custom_error" }]);
+
+        var handler = CreateHandler([validator.Object]);
+        var requestContext = CreateRequestContext(UnconfirmedEmailUserEmail, ValidCode);
+
+        // Act
+        var actionResult = await handler.HandleAsync(requestContext);
+
+        // Assert
+        Assert.IsType<BadRequestObjectResult>(actionResult);
+        UserSessionsService.Verify(x => x.TerminateAllUserSessions(It.IsAny<string>()), Times.Never);
     }
 
     [Fact]
@@ -328,7 +364,7 @@ public class OtpGrantTypeHandlerTests : OtpTestsBase
             IdentityOptions,
             requestValidators ?? [],
             [],
-            [],
+            [new OtpSessionTerminationHandler(UserSessionsService.Object)],
             _eventPublisher.Object,
             _twoFactorSignInService.Object,
             OtpService);
