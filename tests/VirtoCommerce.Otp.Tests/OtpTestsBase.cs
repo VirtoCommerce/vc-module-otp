@@ -56,6 +56,8 @@ public abstract class OtpTestsBase
     public const string NoStoreUserEmail = "no-store@acme.com";
     public const string AdministratorUserEmail = "administrator@acme.com";
     public const string EmployeeUserEmail = "employee@acme.com";
+    public const string OwnStoreAdministratorUserEmail = "own-store-administrator@acme.com";
+    public const string OwnStoreEmployeeUserEmail = "own-store-employee@acme.com";
     public const string NoLanguageUserEmail = "no-language@acme.com";
     public const string DuplicateEmail = "duplicate@acme.com";
     public const string UnknownEmail = "unknown@acme.com";
@@ -72,6 +74,8 @@ public abstract class OtpTestsBase
     public const string NoStoreUserId = "no-store-user";
     public const string AdministratorUserId = "administrator-user";
     public const string EmployeeUserId = "employee-user";
+    public const string OwnStoreAdministratorUserId = "own-store-administrator-user";
+    public const string OwnStoreEmployeeUserId = "own-store-employee-user";
     public const string NoLanguageUserId = "no-language-user";
     public const string FirstDuplicateUserId = "first-duplicate-user";
     public const string SecondDuplicateUserId = "second-duplicate-user";
@@ -102,6 +106,14 @@ public abstract class OtpTestsBase
     public Mock<INotificationSender> NotificationSender { get; }
 
     public TestDistributedLock DistributedLock { get; } = new();
+
+    public Mock<IUserSessionsService> UserSessionsService { get; } = new();
+
+    public IMemberService MemberService { get; }
+
+    public IStoreAuthenticationService StoreAuthenticationService { get; }
+
+    public INotificationSearchService NotificationSearchService { get; }
 
     public ApplicationUser ActiveUser { get; }
 
@@ -212,6 +224,8 @@ public abstract class OtpTestsBase
             NoStoreUser,
             AdministratorUser,
             EmployeeUser,
+            CreateUser(OwnStoreAdministratorUserId, OwnStoreAdministratorUserEmail, StoreId, isAdministrator: true),
+            CreateUser(OwnStoreEmployeeUserId, OwnStoreEmployeeUserEmail, StoreId, memberId: EmployeeId),
             NoLanguageUser,
             CreateUser(FirstDuplicateUserId, DuplicateEmail, StoreId),
             CreateUser(SecondDuplicateUserId, DuplicateEmail, StoreId),
@@ -315,6 +329,9 @@ public abstract class OtpTestsBase
             .ReturnsAsync(new NotificationSearchResult { Results = [new OtpSignInEmailNotification()] });
 
         NotificationSender = new Mock<INotificationSender>();
+        MemberService = memberService.Object;
+        NotificationSearchService = notificationSearchService.Object;
+        StoreAuthenticationService = storeAuthenticationService;
 
         OtpService = new OtpService(
             UserManager.Object,
@@ -323,7 +340,8 @@ public abstract class OtpTestsBase
             memberService.Object,
             notificationSearchService.Object,
             NotificationSender.Object,
-            DistributedLock);
+            DistributedLock,
+            UserSessionsService.Object);
     }
 
     protected static string GetCode(string codeStamp)

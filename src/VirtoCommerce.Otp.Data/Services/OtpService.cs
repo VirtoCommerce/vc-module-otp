@@ -27,9 +27,23 @@ public class OtpService(
     IMemberService memberService,
     INotificationSearchService notificationSearchService,
     INotificationSender notificationSender,
-    IDistributedLock distributedLock)
+    IDistributedLock distributedLock,
+    IUserSessionsService userSessionsService)
     : IOtpService
 {
+    [Obsolete("Use the constructor with IUserSessionsService, otherwise sessions aren't terminated when an unconfirmed email is confirmed.", DiagnosticId = "VC0016", UrlFormat = "https://docs.virtocommerce.org/products/products-virto3-versions")]
+    public OtpService(
+        UserManager<ApplicationUser> userManager,
+        IStoreService storeService,
+        IStoreAuthenticationService storeAuthenticationService,
+        IMemberService memberService,
+        INotificationSearchService notificationSearchService,
+        INotificationSender notificationSender,
+        IDistributedLock distributedLock)
+        : this(userManager, storeService, storeAuthenticationService, memberService, notificationSearchService, notificationSender, distributedLock, userSessionsService: null)
+    {
+    }
+
     public virtual async Task<OtpResult> RequestCodeAsync(string storeId, string email)
     {
         ArgumentException.ThrowIfNullOrEmpty(storeId);
@@ -50,7 +64,10 @@ public class OtpService(
         }
 
         var code = await userManager.GenerateUserTokenAsync(user, ModuleConstants.Security.TokenProvider, ModuleConstants.Security.TokenPurpose);
-        await SendCodeNotificationAsync(store, user, code);
+        // Calls the obsolete overload so that its existing overrides keep working; it forwards to the new one.
+#pragma warning disable VC0016
+        await SendCodeNotificationAsync(store, user, user.Email, code);
+#pragma warning restore VC0016
 
         return OtpResult.Succeed(store, user);
     }
@@ -173,19 +190,27 @@ public class OtpService(
 
         user.EmailConfirmed = true;
 
+        IdentityResult result;
+
         try
         {
             // Both calls update the security stamp and save the user, including the confirmed email.
-            var result = await userManager.HasPasswordAsync(user)
+            result = await userManager.HasPasswordAsync(user)
                 ? await userManager.RemovePasswordAsync(user)
                 : await userManager.UpdateSecurityStampAsync(user);
-
-            return result.Succeeded;
         }
         catch (DuplicateEmailException)
         {
             return false;
         }
+
+        if (result.Succeeded && userSessionsService != null)
+        {
+            // A new security stamp doesn't revoke issued refresh tokens, so the earlier sessions are terminated explicitly.
+            await userSessionsService.TerminateAllUserSessions(user.Id);
+        }
+
+        return result.Succeeded;
     }
 
     protected virtual async Task<bool> CanSignInToStoreAsync(ApplicationUser user, Store store)
