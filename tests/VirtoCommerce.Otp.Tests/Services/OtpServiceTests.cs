@@ -1,13 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Identity;
 using Moq;
 using VirtoCommerce.NotificationsModule.Core.Model;
 using VirtoCommerce.Otp.Core;
 using VirtoCommerce.Otp.Core.Models;
 using VirtoCommerce.Otp.Core.Notifications;
 using VirtoCommerce.Platform.Core.Security;
+using VirtoCommerce.Otp.Data.Services;
 using VirtoCommerce.Platform.Security.Caching;
+using VirtoCommerce.Platform.Security.Exceptions;
+using VirtoCommerce.StoreModule.Core.Model;
 using Xunit;
 
 namespace VirtoCommerce.Otp.Tests.Services;
@@ -17,8 +21,10 @@ public class OtpServiceTests : OtpTestsBase
 {
     [Theory]
     [InlineData(StoreId, TrustedStoreUserEmail, OtpOutcome.Success)]
-    [InlineData(StoreId, AdministratorUserEmail, OtpOutcome.Success)]
-    [InlineData(StoreId, EmployeeUserEmail, OtpOutcome.Success)]
+    [InlineData(StoreId, AdministratorUserEmail, OtpOutcome.StoreAccessDenied)]
+    [InlineData(StoreId, EmployeeUserEmail, OtpOutcome.StoreAccessDenied)]
+    [InlineData(StoreId, OwnStoreAdministratorUserEmail, OtpOutcome.StoreAccessDenied)]
+    [InlineData(StoreId, OwnStoreEmployeeUserEmail, OtpOutcome.StoreAccessDenied)]
     [InlineData(UnknownStoreId, ActiveUserEmail, OtpOutcome.StoreNotFound)]
     [InlineData(OtpDisabledStoreId, ActiveUserEmail, OtpOutcome.OtpDisabled)]
     [InlineData(StoreId, UnknownEmail, OtpOutcome.UserNotFound)]
@@ -39,7 +45,6 @@ public class OtpServiceTests : OtpTestsBase
 
     [Theory]
     [InlineData(ActiveUserEmail, ContactLanguage)]
-    [InlineData(EmployeeUserEmail, EmployeeLanguage)]
     [InlineData(NoLanguageUserEmail, StoreLanguage)]
     public async Task RequestCodeAsync_Should_SendNotificationInExpectedLanguage(string email, string expectedLanguage)
     {
@@ -48,6 +53,34 @@ public class OtpServiceTests : OtpTestsBase
 
         // Assert
         NotificationSender.Verify(x => x.ScheduleSendNotificationAsync(It.Is<Notification>(n => n.LanguageCode == expectedLanguage)), Times.Once);
+    }
+
+    [Fact]
+    public async Task RequestCodeAsync_Should_SendCodeToStoredEmail_When_RequestedEmailDiffers()
+    {
+        // Arrange
+        const string requestedEmail = "ACTIVE@acme.com";
+
+        UserManager
+            .Setup(x => x.FindByEmailAsync(requestedEmail))
+            .ReturnsAsync(ActiveUser);
+
+        // Act
+        var result = await OtpService.RequestCodeAsync(StoreId, requestedEmail);
+
+        // Assert
+        Assert.Equal(OtpOutcome.Success, result.Outcome);
+        NotificationSender.Verify(x => x.ScheduleSendNotificationAsync(It.Is<Notification>(n => ((OtpSignInEmailNotification)n).To == ActiveUserEmail)), Times.Once);
+    }
+
+    [Fact]
+    public void OtpSignInEmailNotification_Should_BeSensitive()
+    {
+        // Act
+        var isSensitive = Attribute.IsDefined(typeof(OtpSignInEmailNotification), typeof(SensitiveNotificationAttribute));
+
+        // Assert
+        Assert.True(isSensitive);
     }
 
     [Theory]
@@ -117,6 +150,10 @@ public class OtpServiceTests : OtpTestsBase
     [InlineData(StoreId, UnknownEmail, ValidCode, OtpOutcome.UserNotFound, null)]
     [InlineData(StoreId, DuplicateEmail, ValidCode, OtpOutcome.DuplicateEmail, null)]
     [InlineData(StoreId, UntrustedStoreUserEmail, ValidCode, OtpOutcome.StoreAccessDenied, UntrustedStoreUserId)]
+    [InlineData(StoreId, AdministratorUserEmail, ValidCode, OtpOutcome.StoreAccessDenied, AdministratorUserId)]
+    [InlineData(StoreId, EmployeeUserEmail, ValidCode, OtpOutcome.StoreAccessDenied, EmployeeUserId)]
+    [InlineData(StoreId, OwnStoreAdministratorUserEmail, ValidCode, OtpOutcome.StoreAccessDenied, OwnStoreAdministratorUserId)]
+    [InlineData(StoreId, OwnStoreEmployeeUserEmail, ValidCode, OtpOutcome.StoreAccessDenied, OwnStoreEmployeeUserId)]
     public async Task VerifyCodeAsync_Should_ReturnExpectedOutcome(string storeId, string email, string code, OtpOutcome expectedOutcome, string expectedUserId)
     {
         // Act
@@ -404,5 +441,121 @@ public class OtpServiceTests : OtpTestsBase
         // Assert
         Assert.Equal(OtpOutcome.UserNotFound, result.Outcome);
         UserManager.Verify(x => x.VerifyUserTokenAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task VerifyCodeAsync_Should_ConfirmEmailAndRemovePassword_When_EmailIsUnconfirmed()
+    {
+        // Arrange
+        var securityStamp = UnconfirmedEmailWithPasswordUser.SecurityStamp;
+
+        // Act
+        var result = await OtpService.VerifyCodeAsync(StoreId, UnconfirmedEmailWithPasswordUserEmail, ValidCode);
+
+        // Assert
+        Assert.Equal(OtpOutcome.Success, result.Outcome);
+        Assert.True(result.User.EmailConfirmed);
+        Assert.Null(result.User.PasswordHash);
+        Assert.NotEqual(securityStamp, result.User.SecurityStamp);
+        UserManager.Verify(x => x.RemovePasswordAsync(UnconfirmedEmailWithPasswordUser), Times.Once);
+        Assert.True(result.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task VerifyCodeAsync_Should_ConfirmEmailAndUpdateSecurityStamp_When_EmailIsUnconfirmedAndUserHasNoPassword()
+    {
+        // Act
+        var result = await OtpService.VerifyCodeAsync(StoreId, UnconfirmedEmailUserEmail, ValidCode);
+
+        // Assert
+        Assert.Equal(OtpOutcome.Success, result.Outcome);
+        Assert.True(result.User.EmailConfirmed);
+        Assert.True(result.EmailConfirmed);
+        UserManager.Verify(x => x.UpdateSecurityStampAsync(UnconfirmedEmailUser), Times.Once);
+        UserManager.Verify(x => x.RemovePasswordAsync(It.IsAny<ApplicationUser>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(ActiveUserEmail, ValidCode, true)]
+    [InlineData(UnconfirmedEmailWithPasswordUserEmail, InvalidCode, false)]
+    public async Task VerifyCodeAsync_Should_NotChangeAccount_When_EmailIsConfirmedOrCodeIsWrong(string email, string code, bool expectedEmailConfirmed)
+    {
+        // Act
+        var result = await OtpService.VerifyCodeAsync(StoreId, email, code);
+
+        // Assert
+        Assert.Equal(expectedEmailConfirmed, result.User.EmailConfirmed);
+        UserManager.Verify(x => x.RemovePasswordAsync(It.IsAny<ApplicationUser>()), Times.Never);
+        UserManager.Verify(x => x.UpdateSecurityStampAsync(It.IsAny<ApplicationUser>()), Times.Never);
+        Assert.False(result.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task VerifyCodeAsync_Should_Fail_When_UnconfirmedAccountIsNotUpdated()
+    {
+        // Arrange
+        UserManager
+            .Setup(x => x.RemovePasswordAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync(IdentityResult.Failed(new IdentityError { Code = "ConcurrencyFailure" }));
+
+        // Act
+        var result = await OtpService.VerifyCodeAsync(StoreId, UnconfirmedEmailWithPasswordUserEmail, ValidCode);
+
+        // Assert
+        Assert.Equal(OtpOutcome.AccountNotUpdated, result.Outcome);
+        UserManager.Verify(x => x.ResetAccessFailedCountAsync(It.IsAny<ApplicationUser>()), Times.Never);
+        Assert.False(result.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task VerifyCodeAsync_Should_Fail_When_UnconfirmedAccountUpdateHitsDuplicateEmail()
+    {
+        // Arrange
+        UserManager
+            .Setup(x => x.UpdateSecurityStampAsync(It.IsAny<ApplicationUser>()))
+            .ThrowsAsync(new DuplicateEmailException(UnconfirmedEmailUserEmail));
+
+        // Act
+        var result = await OtpService.VerifyCodeAsync(StoreId, UnconfirmedEmailUserEmail, ValidCode);
+
+        // Assert
+        Assert.Equal(OtpOutcome.AccountNotUpdated, result.Outcome);
+        Assert.False(result.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task RequestCodeAsync_Should_CallObsoleteNotificationOverload_With_StoredEmail()
+    {
+        // Arrange
+        var service = new LegacyNotificationOtpService(this);
+
+        // Act
+        var result = await service.RequestCodeAsync(StoreId, ActiveUserEmail);
+
+        // Assert
+        Assert.Equal(OtpOutcome.Success, result.Outcome);
+        Assert.Equal(ActiveUserEmail, service.Email);
+        NotificationSender.Verify(x => x.ScheduleSendNotificationAsync(It.IsAny<Notification>()), Times.Once);
+    }
+
+    private sealed class LegacyNotificationOtpService(OtpTestsBase tests)
+        : OtpService(
+            tests.UserManager.Object,
+            tests.StoreService.Object,
+            tests.StoreAuthenticationService,
+            tests.MemberService,
+            tests.NotificationSearchService,
+            tests.NotificationSender.Object,
+            tests.DistributedLock)
+    {
+        public string Email { get; private set; }
+
+#pragma warning disable VC0016, CS0672
+        protected override Task SendCodeNotificationAsync(Store store, ApplicationUser user, string email, string code)
+        {
+            Email = email;
+            return base.SendCodeNotificationAsync(store, user, email, code);
+        }
+#pragma warning restore VC0016, CS0672
     }
 }

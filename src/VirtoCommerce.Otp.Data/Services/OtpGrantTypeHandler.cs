@@ -50,6 +50,11 @@ public class OtpGrantTypeHandler(
             return GrantValidationResult.Fail(BuildErrorResponse(context, verifyResult), verifyResult.User);
         }
 
+        if (verifyResult.EmailConfirmed)
+        {
+            context.AdditionalParameters[ModuleConstants.Security.EmailConfirmedParameter] = true;
+        }
+
         return GrantValidationResult.Succeed(verifyResult.User);
     }
 
@@ -90,6 +95,7 @@ public class OtpGrantTypeHandler(
             OtpOutcome.AccountLocked => SignInFailureReason.LockedOut,
             OtpOutcome.StoreAccessDenied => SignInFailureReason.Forbidden,
             OtpOutcome.CodeStampNotUpdated => ModuleConstants.Security.FailureReason.CodeStampNotUpdated,
+            OtpOutcome.AccountNotUpdated => ModuleConstants.Security.FailureReason.AccountNotUpdated,
             _ => SignInFailureReason.Unknown,
         };
 

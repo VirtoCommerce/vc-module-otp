@@ -14,7 +14,11 @@ Codes are generated and verified by the module's `OtpEmail` token provider, buil
 ## Rules
 
 * OTP sign-in works only in stores where it is enabled.
-* A contact can sign in only to its own store or to a store whose trusted groups include it. Administrators and accounts that are not contacts can sign in to any store.
+* OTP sign-in is for storefront customers: only accounts of contacts can use it. Administrators and accounts that are not contacts aren't sent a code and can't sign in with one.
+* A contact can sign in only to its own store or to a store whose trusted groups include it.
+* The code is always sent to the email stored on the account, not to the email typed in the request.
+* The code proves that the user owns the mailbox. If the account's email isn't confirmed yet, the first OTP sign-in confirms it, removes the account's password and updates its security stamp; once the sign-in passes every check, the account's earlier sessions are terminated. So a password or session set up before the email was proven stops working. Access tokens already issued stay valid until they expire. The user can set a new password with password reset.
+* The `OtpSignInEmailNotification` notification is marked as sensitive, so the Notifications module keeps its rendered content for the shorter sensitive retention period.
 * Wrong codes count toward the platform account lockout. A locked account isn't sent a code. Accounts with lockout disabled can't use OTP sign-in.
 * Responses that reveal whether an account exists are returned only when `PasswordLogin:DetailedErrors` is enabled. `POST /api/otp/request` reports them as a sent code, `POST /connect/token` as `invalid_code`. The sign-in log always records the real reason.
 * A code works for one sign-in only: a sign-in makes every code sent before it invalid. Requesting a new code doesn't invalidate the earlier ones; they work until they expire.

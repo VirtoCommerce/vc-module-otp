@@ -50,7 +50,10 @@ public class OtpService(
         }
 
         var code = await userManager.GenerateUserTokenAsync(user, ModuleConstants.Security.TokenProvider, ModuleConstants.Security.TokenPurpose);
-        await SendCodeNotificationAsync(store, user, email, code);
+        // Calls the obsolete overload so that its existing overrides keep working; it forwards to the new one.
+#pragma warning disable VC0016
+        await SendCodeNotificationAsync(store, user, user.Email, code);
+#pragma warning restore VC0016
 
         return OtpResult.Succeed(store, user);
     }
@@ -101,9 +104,19 @@ public class OtpService(
             return OtpResult.Fail(OtpOutcome.CodeStampNotUpdated, store, currentUser);
         }
 
+        var wasEmailConfirmed = currentUser.EmailConfirmed;
+
+        if (!await ConfirmEmailAsync(currentUser))
+        {
+            return OtpResult.Fail(OtpOutcome.AccountNotUpdated, store, currentUser);
+        }
+
         await userManager.ResetAccessFailedCountAsync(currentUser);
 
-        return OtpResult.Succeed(store, currentUser);
+        var result = OtpResult.Succeed(store, currentUser);
+        result.EmailConfirmed = !wasEmailConfirmed && currentUser.EmailConfirmed;
+
+        return result;
     }
 
     protected virtual Task<ApplicationUser> ReloadUserAsync(ApplicationUser user)
@@ -155,11 +168,41 @@ public class OtpService(
         return OtpResult.Succeed(store, user);
     }
 
-    protected virtual async Task<bool> CanSignInToStoreAsync(ApplicationUser user, Store store)
+    /// <summary>
+    /// The accepted code proves that the user owns the mailbox. If the email isn't confirmed yet, it is confirmed now, and
+    /// the password and sessions set up before that, possibly by someone else who registered with this email, stop working.
+    /// </summary>
+    protected virtual async Task<bool> ConfirmEmailAsync(ApplicationUser user)
     {
-        if (user.IsAdministrator || await memberService.GetByIdAsync(user.MemberId) is not Contact)
+        if (await userManager.IsEmailConfirmedAsync(user))
         {
             return true;
+        }
+
+        user.EmailConfirmed = true;
+
+        try
+        {
+            // Both calls update the security stamp and save the user, including the confirmed email.
+            // The earlier sessions are terminated on sign-in by OtpSessionTerminationHandler.
+            var result = await userManager.HasPasswordAsync(user)
+                ? await userManager.RemovePasswordAsync(user)
+                : await userManager.UpdateSecurityStampAsync(user);
+
+            return result.Succeeded;
+        }
+        catch (DuplicateEmailException)
+        {
+            return false;
+        }
+    }
+
+    protected virtual async Task<bool> CanSignInToStoreAsync(ApplicationUser user, Store store)
+    {
+        // OTP sign-in is meant for storefront customers only.
+        if (user.IsAdministrator || await memberService.GetByIdAsync(user.MemberId) is not Contact)
+        {
+            return false;
         }
 
         return
@@ -188,21 +231,21 @@ public class OtpService(
         }
     }
 
-    protected virtual async Task SendCodeNotificationAsync(Store store, ApplicationUser user, string email, string code)
+    [Obsolete("Use SendCodeNotificationAsync(Store, ApplicationUser, string). The code is always sent to the user's stored email.", DiagnosticId = "VC0016", UrlFormat = "https://docs.virtocommerce.org/products/products-virto3-versions")]
+    protected virtual Task SendCodeNotificationAsync(Store store, ApplicationUser user, string email, string code)
+    {
+        return SendCodeNotificationAsync(store, user, code);
+    }
+
+    protected virtual async Task SendCodeNotificationAsync(Store store, ApplicationUser user, string code)
     {
         var notification = await notificationSearchService.GetNotificationAsync<OtpSignInEmailNotification>(new TenantIdentity(store.Id, nameof(Store)));
         var member = await memberService.GetByIdAsync(user.MemberId);
 
-        var memberLanguage = member switch
-        {
-            Contact contact => contact.DefaultLanguage,
-            Employee employee => employee.DefaultLanguage,
-            _ => null,
-        };
-
-        notification.To = email;
+        // Send the code to the stored email, not to the requested one, which only has to match it in the user lookup.
+        notification.To = user.Email;
         notification.Code = code;
-        notification.LanguageCode = memberLanguage ?? store.DefaultLanguage;
+        notification.LanguageCode = (member as Contact)?.DefaultLanguage ?? store.DefaultLanguage;
 
         await notificationSender.ScheduleSendNotificationAsync(notification);
     }
