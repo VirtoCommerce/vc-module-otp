@@ -3,10 +3,12 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using VirtoCommerce.Otp.Core;
 using VirtoCommerce.Otp.Core.Models;
 using VirtoCommerce.Otp.Core.Services;
 using VirtoCommerce.Otp.Data.Services;
 using VirtoCommerce.Platform.Core.Security;
+using VirtoCommerce.Platform.Core.Security.Captcha;
 
 namespace VirtoCommerce.Otp.Web.Controllers.Api;
 
@@ -22,6 +24,8 @@ public class OtpController(
 
     [HttpPost]
     [Route("request")]
+    // Anonymous and sends an e-mail: asks for a captcha when the captcha module says so
+    [CaptchaProtected(ModuleConstants.Security.RequestCodeCaptchaOperation, ScopeType = "Store", ScopeParameter = "request.StoreId", SubjectParameter = "request.Email")]
     public async Task<ActionResult<OtpRequestResult>> RequestCode([FromBody] OtpRequest request)
     {
         var delayedResponse = DelayedResponse.Create(nameof(OtpController), nameof(RequestCode));

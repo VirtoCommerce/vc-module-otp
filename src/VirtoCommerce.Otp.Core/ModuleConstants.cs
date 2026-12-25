@@ -14,6 +14,11 @@ public static class ModuleConstants
         public const string CodeStampLoginProvider = "VirtoCommerce.Otp";
         public const string CodeStampName = "CodeStamp";
         public const string CodeLockResourcePrefix = "VirtoCommerce.Otp:Code";
+        /// <summary>
+        /// The name of the code request for the captcha module's list of protected operations.
+        /// </summary>
+        public const string RequestCodeCaptchaOperation = "request-otp-code";
+
         public const string EmailConfirmedParameter = "VirtoCommerce.Otp:EmailConfirmed";
 
         public static class Parameters

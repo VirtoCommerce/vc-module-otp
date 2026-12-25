@@ -4,7 +4,7 @@
   <version>3.1005.0</version>
   <version-tag></version-tag>
 
-  <platformVersion>3.1107.0</platformVersion>
+  <platformVersion>3.1125.0-alpha.13528-vcst-7370</platformVersion>
   <dependencies>
     <dependency id="VirtoCommerce.Customer" version="3.1011.1" />
     <dependency id="VirtoCommerce.Notifications" version="3.1024.0" />
