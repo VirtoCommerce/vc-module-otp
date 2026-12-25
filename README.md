@@ -23,7 +23,7 @@ Codes are generated and verified by the module's `OtpEmail` token provider, buil
 * Responses that reveal whether an account exists are returned only when `PasswordLogin:DetailedErrors` is enabled. `POST /api/otp/request` reports them as a sent code, `POST /connect/token` as `invalid_code`. The sign-in log always records the real reason.
 * A code works for one sign-in only: a sign-in makes every code sent before it invalid. Requesting a new code doesn't invalidate the earlier ones; they work until they expire.
 * Code checks for the same user run one at a time under the platform distributed lock, and each check reads the user and the lockout again from the database, bypassing the platform user cache, so parallel requests with the same code can't both sign in and requests waiting for the lock are refused once the account is locked. With several platform instances, configure Redis (`ConnectionStrings:RedisConnectionString`); without it, the lock covers only one instance.
-* Code requests are not rate-limited.
+* Code requests are not rate-limited. With the VirtoCommerce.Captcha module installed, they can ask for a captcha: the operation is `request-otp-code` for `POST /api/otp/request` and `sign-in:otp_email` for the code exchange, both in the module's default list of protected operations. The token goes in the `X-Captcha-Token` header; a refused code request answers 403 (503 when the provider is unavailable).
 * Any change of the user's security stamp, for example a logout in another session, invalidates the codes already sent.
 
 ## Configuration
